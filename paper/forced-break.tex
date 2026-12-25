@@ -1,0 +1,163 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage[round]{natbib}
+\usepackage[colorlinks,allcolors=blue]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\input{tables/numbers.tex}
+% Marks a source known so far only from its abstract or bibliographic record. Delete the mark once the source has been read in full.
+\newcommand{\nf}{\textsuperscript{\dag}}
+
+\title{Before the Forced Break: Testing Causal Estimators\\on Powerlifting Records with a Known Effect}
+\author{Juhani Merilehto\\[2pt]
+\small University of Turku, Faculty of Technology\\
+\small University of Vaasa, School of Management
+\and Samuli Oja\\[2pt]
+\small Jamk University of Applied Sciences,\\
+\small School of Health and Social Studies, Likes}
+\date{Technical report, exploratory stage. Draft of 25 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent In spring 2020, lockdowns closed gyms and stopped powerlifting meets. We plan to use competition records to estimate how much strength lifters lost, and this report asks which method should be trusted with that question before anyone looks at the answer. We take real lifters from 2014--2017, invent a break that some of them take, and add a known effect to their results. In 3\,000 such datasets, regression and causal forests are nearly unbiased and their 95\% intervals hold the truth in 95\% of datasets of 8\,000 lifters. CausalPFN, a recent foundation model for causal effects, is as accurate on average, but its intervals hold the truth in only \EightPfnCov\%, and the package's own calibration makes this worse (\EightCalCov\%). Its estimates of who is hit hardest also deteriorate with more data, from an error of \TwoOldPfn{} points with 2\,000 lifters to \EightOldPfn{} with 8\,000. We trace this to a default setting: the model reads at most 1\,024 lifters per group for each prediction. When it reads all of them, the individual error falls to \EightOldAll, the lowest of all methods, while the intervals remain too narrow (\EightAllCov\%). We will use regression and causal forests for the average effect. The real 2020 results have not been looked at.
+\end{abstract}
+
+\section{Introduction}
+When the pandemic reached most countries in March 2020, strength athletes lost access to barbells and to competition at the same time \citep{latella2020}\nf.\footnote{A dagger (\nf) marks a source consulted so far only through its abstract or bibliographic record.} For research, this was an unusual event: a break from training that athletes did not choose. OpenPowerlifting records what the same people lifted before and after \citep{openpowerlifting}, so the loss can in principle be estimated.
+
+The difficulty is that nothing in the records says what each lifter would have done without the break. The comparison must come from lifters in earlier years, who differ in age, experience and recent form. Several methods can adjust for this, and choosing among them after seeing their answers would invite wishful thinking. We therefore test them first on data where the right answer is known.
+
+A second motive is methodological. CausalPFN \citep{balazadeh2025}\nf{} is a pretrained model that estimates causal effects by reading a dataset as context, with no training on the user's data. Its authors report better average performance than specialised estimators on several benchmarks, together with calibrated uncertainty. We ask whether this carries over to thousands of real athletes with a small effect and noisy results.
+
+\paragraph{Status of the evidence.} This is a methods study. It contains no estimate of the effect of the lockdown. The 2020 cohort has not been built, and will not be until the analysis plan is registered.
+
+\section{Data}
+We use the OpenPowerlifting export of 19 December 2026 and full meets (squat, bench press and deadlift) in raw equipment. For each year from 2014 to 2017, a lifter is eligible on 15 March if the latest meet was within the past six months and there were at least two meets in the past two years. A lifter returns if there is a meet 18 to 36 months later. The outcome is the change in the total from the last meet before the date to the first one in that window, as $100\times$ the difference in natural logarithms. A value of $-3$ corresponds to a loss of about 3\%.
+
+There are \Eligible{} eligible lifter-years, of which \Returned{} (\ReturnRate\%) return. The simulation uses each returning lifter once, which leaves a pool of \Pool{} lifters.
+
+\section{Methods}
+\subsection{A made-up break with a known effect}
+Each dataset draws 2\,000 or 8\,000 lifters from the pool. About half are assigned to the ``break'', with a higher probability for more experienced and older lifters and for those who competed recently. These traits also predict the outcome, so a plain comparison is misleading. We then add the effect to the outcome of those who took the break:
+\begin{itemize}
+\item \emph{no effect};
+\item \emph{same for all}: $-3$ points;
+\item \emph{older lose more}: $-1$ point below age 23, $-3$ at ages 23--34 and $-6$ from age 35.
+\end{itemize}
+Each combination of scenario and size is repeated \Reps{} times. The effect sizes are design choices, not predictions about 2020.
+
+\subsection{Estimators}
+All methods use the same ten characteristics: sex, age, whether age is missing, body weight, last and previous total, years of experience, number of meets, days between the last two meets, and whether the last meet was in the USA.
+\begin{description}
+\item[Unadjusted.] The plain difference in means.
+\item[Regression.] Linear regression with squared terms and robust standard errors.
+\item[Causal forest.] A forest that estimates how the effect varies between people \citep{athey2019}\nf, from the \texttt{econml} package.
+\item[CausalPFN, default.] The pretrained model as shipped, version 0.1.5. For each query it reads at most 1\,024 lifters per group, chosen by a preliminary estimate of their effect.
+\item[CausalPFN, calibrated.] The same estimates, with intervals adjusted by the package's own calibration step.
+\item[CausalPFN, all lifters.] The default model with the reading limit lifted, so that it sees the whole dataset. We ran it only at 8\,000 lifters, where the limit matters.
+\end{description}
+
+We judge the average effect by bias, root mean squared error (RMSE) and coverage, the share of 95\% intervals that contain the truth. For effects on individuals, we use the root mean squared difference between estimated and true effect over the lifters of a dataset. A useful benchmark is the error made by assigning everyone the average effect.
+
+The last variant was added after we saw the individual errors of the default model. It is a diagnosis and not part of the original design.
+
+\subsection{Two checks on real records}
+The planned study will compare 2020 with earlier years. Two things could spoil it. The first is a trend: later cohorts may differ even without a break. We estimate the yearly change and then treat 2017 as if it were a break year. The second is selective return: lifters who lost most may not come back. We simulate this by letting some of the weakest lifters in the break group disappear, and test whether trimming bounds \citep{lee2009}\nf{} contain the known effect.
+
+\section{Results}
+\subsection{The average effect}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/forced_break.png}
+\caption{\textbf{CausalPFN is accurate on average, but too sure of itself, and its default setting hurts with more data.} (a) Error of the estimated average effect with 8\,000 lifters: mean and middle 95\% of datasets, all scenarios together. (b) Share of 95\% intervals that contain the truth, with 95\% intervals. (c) Error in the effects on individuals in the scenario where older lifters lose more. The dotted line shows the error made by assigning everyone the same average effect.}
+\label{fig:main}
+\end{figure}
+
+The unadjusted comparison is off by about two points, as intended (Table~\ref{tab:average}). Every adjusted method removes nearly all of this. With 2\,000 lifters, CausalPFN has about the same RMSE as regression (\TwoPfnRmse{} against \TwoRegRmse). With 8\,000 it is slightly less accurate (\EightPfnRmse{} against \EightRegRmse).
+
+The intervals differ more. Those of regression and the causal forest hold the truth in 93--95\% of datasets. CausalPFN's hold it in \TwoPfnCov\% with 2\,000 lifters and \EightPfnCov\% with 8\,000. Calibration narrows the intervals further and lowers coverage to \TwoCalCov\% and \EightCalCov\%. A user who trusted these intervals would be wrong three to five times as often as promised.
+
+\begin{table}[t]
+\centering
+\caption{Average effect, three scenarios together (1\,500 datasets per row). Bias, root mean squared error (RMSE) and mean interval width are in points; coverage is the share of 95\% intervals that contain the truth (\%).}
+\label{tab:average}
+\small
+\begin{tabular}{@{}rlrrrr@{}}
+\toprule
+Lifters & Method & Bias & RMSE & Coverage & Width\\
+\midrule
+\input{tables/average.tex}
+\end{tabular}
+\end{table}
+
+\subsection{Who is hit hardest}
+With 2\,000 lifters, CausalPFN describes individual effects better than the causal forest does (Table~\ref{tab:individual}). With 8\,000, the forest improves as expected, and CausalPFN becomes worse in all three scenarios. In the scenario where older lifters lose more, its error grows from \TwoOldPfn{} to \EightOldPfn{} points, which is more than the \EightOldConst{} points made by assigning everyone the same effect.
+
+More data should not make a method worse. The cause is the reading limit. The 1\,024 lifters per group are selected by a preliminary effect estimate that is computed from the same outcomes. With 2\,000 lifters, almost everyone is read and the selection hardly matters. With 8\,000, the model sees neighbourhoods chosen for having similar estimated effects, and noise in the preliminary estimate is passed on as if it were signal. Without the limit, the individual error falls to \EightOldAll{} points, well below the forest's \EightOldFor.
+
+\begin{table}[t]
+\centering
+\caption{Error in the effects on individuals (points), averaged over datasets. ``Same effect'' assigns everyone the average effect estimated by regression.}
+\label{tab:individual}
+\small
+\begin{tabular}{@{}rlrrrr@{}}
+\toprule
+& & & & \multicolumn{2}{c}{CausalPFN}\\
+\cmidrule(l){5-6}
+Lifters & Scenario & Same effect & Causal forest & Default & All lifters\\
+\midrule
+\input{tables/individual.tex}
+\end{tabular}
+\end{table}
+
+Reading everyone does not repair the intervals. Their coverage is \EightAllCov\%, and the average effect is estimated \EightAllBias{} points too high, against \EightPfnBias{} by default (Table~\ref{tab:average}). A loss would thus be slightly understated. When there is no real variation between lifters, assigning everyone the same effect remains the best description under any method.
+
+\subsection{Checks on real records}
+Between 2014 and 2017, the adjusted outcome fell by about 0.2 points a year (Table~\ref{tab:checks}). A comparison between years three apart therefore shows a small ``loss'' when no break took place. After the trend is removed, 2017 as a made-up break year shows \Placebo{} points (\PlaceboCi), which is compatible with zero. When weak lifters disappear from the break group, the plain estimate shrinks from the true $-3$ to \DropNaive{} points. The trimming bounds run from \DropLo{} to \DropHi{} on average and contain the truth in \DropIn\% of \DropDraws{} draws.
+
+\begin{table}[t]
+\centering
+\caption{Differences between cohorts in years without a break (points), adjusted for the ten characteristics.}
+\label{tab:checks}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Comparison & Estimate & 95\% interval\\
+\midrule
+\input{tables/checks.tex}
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+For the average effect of the 2020 break, regression and the causal forest are the methods to trust. They are accurate and their intervals mean what they say. CausalPFN adds nothing to the average effect here, and its intervals are too narrow. For differences between lifters, it is the most promising method tested, on the condition that it reads the whole dataset. That condition is easy to miss. The setting is a default, it produces no warning, and it has little effect in small samples of the kind often used in demonstrations.
+
+The study to be registered follows from these results: regression and causal forest for the average effect, a linear trend from earlier years, trimming bounds for lifters who never return, and CausalPFN with all lifters in view as a secondary analysis of who lost most. A loss of 2\% will be treated as meaningful, with 1\% and 3\% as checks on that choice.
+
+\subsection*{Limitations}
+\begin{itemize}
+\item The made-up break depends only on recorded traits. In 2020, unrecorded ones such as access to a home gym will matter, and no method tested here corrects for them.
+\item The effect is added to the outcome and has a simple form. Real losses may vary in more complicated ways, which could favour the flexible methods.
+\item The datasets are drawn from the same pool of \Pool{} lifters and overlap. The intervals judge performance for this pool, not for all sports.
+\item CausalPFN was tested in one version on one kind of data. The explanation for the growing error rests on lifting the limit, which removed the problem. We did not vary the limit step by step.
+\item The simulation of missing lifters uses one pattern of selective return. The bounds assume that the break makes return either less likely for everyone or more likely for everyone.
+\end{itemize}
+
+\section{Reproducibility and ethics}
+The repository contains the code, the result files behind every estimate and a script that writes this report's tables from them. The main simulation ran on Windows with an NVIDIA RTX~4070, PyTorch 2.16.0, \texttt{causalpfn} 0.1.5 and \texttt{econml} 0.17.1. The run with all lifters used the same graphics card under Linux. Its first 51 datasets were computed with the package as shipped and the rest with a faster version that skips repeated work. On nine datasets computed both ways, no result differed by more than $10^{-15}$ points.
+
+The archive holds public competition results under lifters' names. Names were used only to link one lifter's results across meets, and were then replaced by codes. Results are reported for groups, and no person-level data are redistributed. The research is non-commercial. Analysis code and text were drafted with the assistance of AI systems (Claude, Anthropic, and Codex, OpenAI); the authors are responsible for the content.
+
+\setlength{\bibsep}{4pt}
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}}
+\end{document}
