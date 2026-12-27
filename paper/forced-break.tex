@@ -28,7 +28,7 @@
 \maketitle
 
 \begin{abstract}
-\noindent In spring 2020, lockdowns closed gyms and stopped powerlifting meets. We plan to use competition records to estimate how much strength lifters lost, and this report asks which method should be trusted with that question before anyone looks at the answer. We take real lifters from 2014--2017, invent a break that some of them take, and add a known effect to their results. In 3\,000 such datasets, regression and causal forests are nearly unbiased and their 95\% intervals hold the truth in 95\% of datasets of 8\,000 lifters. CausalPFN, a recent foundation model for causal effects, is as accurate on average, but its intervals hold the truth in only \EightPfnCov\%, and the package's own calibration makes this worse (\EightCalCov\%). Its estimates of who is hit hardest also deteriorate with more data, from an error of \TwoOldPfn{} points with 2\,000 lifters to \EightOldPfn{} with 8\,000. We trace this to a default setting: the model reads at most 1\,024 lifters per group for each prediction. When it reads all of them, the individual error falls to \EightOldAll, the lowest of all methods, while the intervals remain too narrow (\EightAllCov\%). We will use regression and causal forests for the average effect. The real 2020 results have not been looked at.
+\noindent In spring 2020, lockdowns closed gyms and stopped powerlifting meets. We plan to use competition records to estimate how much strength lifters lost, and this report asks which method should be trusted with that question before anyone looks at the answer. We take real lifters from 2014--2017, invent a break that some of them take, and add a known effect to their results. In 3\,000 such datasets, regression and causal forests are nearly unbiased and their 95\% intervals hold the truth in 95\% of datasets of 8\,000 lifters. CausalPFN, a recent foundation model for causal effects, is as accurate on average, but its intervals hold the truth in only \EightPfnCov\%, and the package's own calibration makes this worse (\EightCalCov\%). Its estimates of who is hit hardest also deteriorate with more data, from an error of \TwoOldPfn{} points with 2\,000 lifters to \EightOldPfn{} with 8\,000. We trace this to a default setting: the model reads at most 1\,024 lifters per group for each prediction. When it reads all of them, the individual error falls to \EightOldAll, the lowest of all methods, while the intervals remain too narrow (\EightAllCov\%). The planned study will use the causal forest for the average effect; tested as a whole on \PlanSets{} made-up cohorts of realistic size, its interval holds the truth in \PlanCov\%. No strength result from after the break has been looked at.
 \end{abstract}
 
 \section{Introduction}
@@ -38,7 +38,7 @@ The difficulty is that nothing in the records says what each lifter would have d
 
 A second motive is methodological. CausalPFN \citep{balazadeh2025}\nf{} is a pretrained model that estimates causal effects by reading a dataset as context, with no training on the user's data. Its authors report better average performance than specialised estimators on several benchmarks, together with calibrated uncertainty. We ask whether this carries over to thousands of real athletes with a small effect and noisy results.
 
-\paragraph{Status of the evidence.} This is a methods study. It contains no estimate of the effect of the lockdown. The 2020 cohort has not been built, and will not be until the analysis plan is registered.
+\paragraph{Status of the evidence.} This is a methods study. It contains no estimate of the effect of the lockdown. For 2020 we have so far looked only at who was eligible, who competed again and when, and their characteristics before the break. No total lifted after 15 March 2020 has been summarised or compared, and none will be until the analysis plan is registered.
 
 \section{Data}
 We use the OpenPowerlifting export of 19 December 2026 and full meets (squat, bench press and deadlift) in raw equipment. For each year from 2014 to 2017, a lifter is eligible on 15 March if the latest meet was within the past six months and there were at least two meets in the past two years. A lifter returns if there is a meet 18 to 36 months later. The outcome is the change in the total from the last meet before the date to the first one in that window, as $100\times$ the difference in natural logarithms. A value of $-3$ corresponds to a loss of about 3\%.
@@ -137,10 +137,19 @@ Comparison & Estimate & 95\% interval\\
 \end{tabular}
 \end{table}
 
-\section{Discussion}
-For the average effect of the 2020 break, regression and the causal forest are the methods to trust. They are accurate and their intervals mean what they say. CausalPFN adds nothing to the average effect here, and its intervals are too narrow. For differences between lifters, it is the most promising method tested, on the condition that it reads the whole dataset. That condition is easy to miss. The setting is a default, it produces no warning, and it has little effect in small samples of the kind often used in demonstrations.
+\subsection{The planned analysis, tested as a whole}
+The analysis to be registered combines these parts: a trend estimated from 2014--2017 moves the earlier outcomes to 2020, a causal forest estimates the average effect among the 2020 lifters, and the interval carries the uncertainty of both. We tested the complete script on \PlanSets{} made-up ``2020'' cohorts of the size of the real one, with a continuing trend and the three effects used above.
 
-The study to be registered follows from these results: regression and causal forest for the average effect, a linear trend from earlier years, trimming bounds for lifters who never return, and CausalPFN with all lifters in view as a secondary analysis of who lost most. A loss of 2\% will be treated as meaningful, with 1\% and 3\% as checks on that choice.
+The average error is at most \PlanBias{} points in any scenario, and the 95\% interval holds the truth in \PlanCov\% of datasets, with a half-width of \PlanHalf{} points. Shifting the datasets without an effect shows what this precision allows. A true loss of 2 points would be told apart from zero in \PlanDetTwo\% of datasets, and one of 1 point in \PlanDetOne\%. A loss would be called larger than 2 points in \PlanMeanThree\% of datasets if it were 3 points and in \PlanMeanFour\% if it were 4. Without any effect, the script correctly reports no meaningful loss in \PlanNone\%.
+
+Regression passes when all lifters lose the same. When older lifters lose more, it is off by \PlanRegOldBias{} points and covers the truth in only \PlanRegOldCov\%, because it averages over a different mix of lifters than the 2020 cohort. It therefore serves as a check and not as the main method. For the difference between lifters aged 35 or over and those under 23, a regression with separate effects by age holds the truth in \PlanAgeCov\%, with a half-width of \PlanAgeHalf{} points.
+
+Run on 2017 as a made-up break year, the script gives \PlSevenMain{} points (\PlSevenMainCi), and on 2016 \PlSixMain{} (\PlSixMainCi). Both intervals include zero, but both estimates are positive. Without the trend correction, the causal forest gives \PlSevenRaw{} (\PlSevenRawCi) and \PlSixRaw{} (\PlSixRawCi). The earlier decline may thus have been slowing down, in which case a straight line overcorrects and hides part of a real loss. The planned study reports both versions.
+
+\section{Discussion}
+For the average effect of the 2020 break, the causal forest is the method to trust. It is accurate, and its intervals mean what they say. Regression does as well as long as the effect does not vary with age. CausalPFN adds nothing to the average effect here, and its intervals are too narrow. For differences between lifters, it is the most promising method tested, on the condition that it reads the whole dataset. That condition is easy to miss. The setting is a default, it produces no warning, and it has little effect in small samples of the kind often used in demonstrations.
+
+The study to be registered follows from these results: the causal forest for the average effect with regression as a check, a linear trend from earlier years and a version without it, trimming bounds for lifters who never return, and CausalPFN with all lifters in view as a secondary analysis of who lost most. A loss of 2\% will be treated as meaningful, with 1\% and 3\% as checks on that choice.
 
 \subsection*{Limitations}
 \begin{itemize}
@@ -148,6 +157,7 @@ The study to be registered follows from these results: regression and causal for
 \item The effect is added to the outcome and has a simple form. Real losses may vary in more complicated ways, which could favour the flexible methods.
 \item The datasets are drawn from the same pool of \Pool{} lifters and overlap. The intervals judge performance for this pool, not for all sports.
 \item CausalPFN was tested in one version on one kind of data. The explanation for the growing error rests on lifting the limit, which removed the problem. We did not vary the limit step by step.
+\item The planned comparison extends a trend from four cohorts by three years. The test of the complete script assumes that the trend continues in a straight line.
 \item The simulation of missing lifters uses one pattern of selective return. The bounds assume that the break makes return either less likely for everyone or more likely for everyone.
 \end{itemize}
 

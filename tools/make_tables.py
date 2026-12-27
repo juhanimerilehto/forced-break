@@ -54,4 +54,15 @@ for k, lab, kk in (("annual adjusted drift", "Change per cohort year, 2014--2017
 (T / "checks.tex").write_text("\n".join(L) + END)
 v |= {"Eligible": big(d.eligible.sum()), "Returned": big(d.returned.sum()), "Pool": big(d.first_returning_cohort.sum()), "ReturnRate": f"{100 * d.returned.sum() / d.eligible.sum():.0f}",
       "DropNaive": num(o.naive.mean(), 1), "DropLo": num(o.lo.mean(), 1), "DropHi": num(o.hi.mean(), 1), "DropIn": f"{100 * o.covered.mean():.0f}", "DropDraws": len(o)}
+w = pd.read_csv(R / "confirm_test.csv"); w["err"], w["hit"], w["half"] = w.estimate - w.truth, (w.lo <= w.truth) & (w.truth <= w.hi), (w.hi - w.lo) / 2
+main, reg, h2 = (w[w.quantity.str.startswith(k)] for k in ("MAIN", "regression", "H2"))
+z = main[main.scenario == "no effect"]
+v |= {"PlanSets": len(main), "PlanBias": num(main.groupby("scenario").err.mean().abs().max(), 2), "PlanCov": f"{100 * main.hit.mean():.0f}", "PlanHalf": num(main.half.mean(), 1),
+      "PlanRegOldCov": f"{100 * reg[reg.scenario == 'older lose more'].hit.mean():.0f}", "PlanRegOldBias": num(reg[reg.scenario == "older lose more"].err.mean(), 1),
+      "PlanAgeCov": f"{100 * h2.hit.mean():.0f}", "PlanAgeHalf": num(h2.half.mean(), 1), "PlanDetOne": f"{100 * (z.hi - 1 < 0).mean():.0f}", "PlanDetTwo": f"{100 * (z.hi - 2 < 0).mean():.0f}",
+      "PlanMeanThree": f"{100 * (z.hi - 3 < -2).mean():.0f}", "PlanMeanFour": f"{100 * (z.hi - 4 < -2).mean():.0f}", "PlanNone": f"{100 * ((z.lo > -2) & (z.hi < 2)).mean():.0f}"}
+for y, k in ((2016, "Six"), (2017, "Seven")):
+    q = pd.read_csv(R / f"confirm_placebo_{y}.csv").set_index("quantity")
+    for n, m in (("MAIN causal forest, trend corrected", "Main"), ("causal forest, no trend correction", "Raw")):
+        v[f"Pl{k}{m}"], v[f"Pl{k}{m}Ci"] = num(q.loc[n].estimate, 2), f"{num(q.loc[n].lo, 2)} to {num(q.loc[n].hi, 2)}"
 save_numbers(v)
